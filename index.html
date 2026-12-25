@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="QuickQuiz is an interactive JavaScript quiz with scoring and a final results summary.">
+  <title>QuickQuiz | Interactive Quiz</title>
+  <style>
+    :root { color-scheme: light; --primary:#4f46e5; --primary-dark:#3730a3; --ink:#172554; --muted:#64748b; --line:#dbe3ef; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; padding:24px; display:grid; place-items:center; font-family:Arial,Helvetica,sans-serif; color:var(--ink); background:linear-gradient(135deg,#dbeafe,#ede9fe); }
+    .app { width:min(100%,650px); padding:clamp(22px,5vw,38px); background:#fff; border-radius:22px; box-shadow:0 18px 55px #1e3a8a20; }
+    header { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:24px; }
+    h1 { margin:0; color:var(--primary-dark); font-size:clamp(26px,5vw,34px); }
+    .tag { padding:7px 11px; border-radius:999px; background:#eef2ff; color:var(--primary-dark); font-size:12px; font-weight:700; }
+    .stats { display:flex; justify-content:space-between; gap:12px; color:var(--muted); font-size:14px; font-weight:600; }
+    .progress-track { height:9px; margin:13px 0 27px; overflow:hidden; border-radius:20px; background:#e8edf5; }
+    .progress-fill { width:0; height:100%; border-radius:20px; background:var(--primary); transition:width .25s ease; }
+    .eyebrow { margin:0 0 8px; color:var(--muted); font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; }
+    #question { margin:0; font-size:clamp(19px,4vw,23px); line-height:1.45; }
+    .answers { display:grid; gap:12px; margin:24px 0; }
+    .answer { width:100%; padding:15px 16px; text-align:left; border:1.5px solid var(--line); border-radius:12px; background:#fff; color:var(--ink); font-size:16px; cursor:pointer; transition:background .15s,border-color .15s; }
+    .answer:hover:not(:disabled), .answer:focus-visible { border-color:var(--primary); background:#f5f5ff; outline:none; }
+    .answer:disabled { cursor:default; opacity:1; }
+    .answer.correct { border-color:#16a34a; background:#dcfce7; color:#166534; }
+    .answer.wrong { border-color:#dc2626; background:#fee2e2; color:#991b1b; }
+    .feedback { min-height:24px; margin:-8px 0 17px; color:var(--muted); font-size:14px; }
+    .primary { width:100%; padding:14px 18px; border:0; border-radius:12px; background:var(--primary); color:#fff; font-size:16px; font-weight:700; cursor:pointer; }
+    .primary:hover:not(:disabled) { background:var(--primary-dark); }
+    .primary:disabled { cursor:not-allowed; opacity:.45; }
+    .result { padding:10px 0 0; text-align:center; }
+    .result-icon { width:76px; height:76px; display:grid; place-items:center; margin:0 auto 16px; border-radius:50%; background:#eef2ff; color:var(--primary); font-size:34px; }
+    .result h2 { margin:0 0 8px; font-size:27px; }
+    .result p { color:var(--muted); line-height:1.5; }
+    .score-number { margin:18px 0; color:var(--primary); font-size:clamp(42px,10vw,58px); font-weight:800; }
+    .result-meta { margin:0 0 24px; padding:14px; border-radius:12px; background:#f8fafc; }
+    .hidden { display:none !important; }
+    footer { margin-top:22px; text-align:center; color:#94a3b8; font-size:12px; }
+    @media (max-width:480px) { body { padding:12px; } .app { border-radius:17px; } header { align-items:flex-start; } .tag { font-size:10px; } .answer { padding:13px; } }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <h1>QuickQuiz</h1>
+      <span class="tag">INTERACTIVE QUIZ</span>
+    </header>
+
+    <section id="quizScreen" aria-live="polite">
+      <div class="stats">
+        <span id="questionCount">Question 1 of 10</span>
+        <span id="scoreText">Score: 0</span>
+      </div>
+      <div class="progress-track" role="progressbar" aria-label="Quiz progress" aria-valuemin="0" aria-valuemax="10" aria-valuenow="0" id="progressBar">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+      <p class="eyebrow">Choose the correct answer</p>
+      <h2 id="question">Loading question...</h2>
+      <div class="answers" id="answers"></div>
+      <p class="feedback" id="feedback" aria-live="polite"></p>
+      <button class="primary" id="nextButton" type="button" disabled>Next question</button>
+    </section>
+
+    <section id="resultScreen" class="result hidden" aria-live="polite">
+      <div class="result-icon" aria-hidden="true">✓</div>
+      <h2>Quiz completed!</h2>
+      <p>Here is your final result.</p>
+      <div class="score-number" id="finalScore">0 / 10</div>
+      <div class="result-meta">
+        <p id="resultMessage"></p>
+        <p id="bestScore"></p>
+      </div>
+      <button class="primary" id="restartButton" type="button">Try again</button>
+    </section>
+    <footer>Built with HTML, CSS and vanilla JavaScript</footer>
+  </main>
+
+  <script>
+    // Quiz data: each question has four options and a zero-based correct answer index.
+    const questions = [
+      { question: 'Which language is mainly used to add interactivity to web pages?', options: ['HTML', 'CSS', 'JavaScript', 'SQL'], correctAnswer: 2 },
+      { question: 'Which HTML element is used to create a hyperlink?', options: ['<link>', '<a>', '<href>', '<url>'], correctAnswer: 1 },
+      { question: 'Which CSS property changes the text colour?', options: ['font-style', 'background-image', 'color', 'text-size'], correctAnswer: 2 },
+      { question: 'Which JavaScript method selects an element using its ID?', options: ['getElementById()', 'getElementsByTag()', 'queryAll()', 'selectId()'], correctAnswer: 0 },
+      { question: 'Which keyword declares a block-scoped variable that can be reassigned?', options: ['const', 'let', 'static', 'fixed'], correctAnswer: 1 },
+      { question: 'Which method adds an item to the end of a JavaScript array?', options: ['shift()', 'pop()', 'push()', 'join()'], correctAnswer: 2 },
+      { question: 'What does DOM stand for?', options: ['Data Object Method', 'Document Object Model', 'Digital Ordinance Model', 'Display Object Management'], correctAnswer: 1 },
+      { question: 'Which browser storage option keeps data after the browser is closed?', options: ['LocalStorage', 'Temporary variable', 'Console', 'Alert box'], correctAnswer: 0 },
+      { question: 'Which event occurs when a user clicks an HTML element?', options: ['changeText', 'hovering', 'onclick', 'onloadcss'], correctAnswer: 2 },
+      { question: 'Which method converts a JSON string into a JavaScript object?', options: ['JSON.stringify()', 'JSON.parse()', 'JSON.convert()', 'JSON.object()'], correctAnswer: 1 }
+    ];
+
+    let currentQuestion = 0;
+    let score = 0;
+    let hasAnswered = false;
+
+    const quizScreen = document.getElementById('quizScreen');
+    const resultScreen = document.getElementById('resultScreen');
+    const questionCount = document.getElementById('questionCount');
+    const scoreText = document.getElementById('scoreText');
+    const questionTitle = document.getElementById('question');
+    const answersContainer = document.getElementById('answers');
+    const feedback = document.getElementById('feedback');
+    const nextButton = document.getElementById('nextButton');
+    const progressFill = document.getElementById('progressFill');
+    const progressBar = document.getElementById('progressBar');
+
+    function renderQuestion() {
+      hasAnswered = false;
+      const item = questions[currentQuestion];
+      questionCount.textContent = `Question ${currentQuestion + 1} of ${questions.length}`;
+      scoreText.textContent = `Score: ${score}`;
+      questionTitle.textContent = item.question;
+      answersContainer.replaceChildren();
+      feedback.textContent = '';
+      nextButton.disabled = true;
+      nextButton.textContent = currentQuestion === questions.length - 1 ? 'View final result' : 'Next question';
+
+      const progress = (currentQuestion / questions.length) * 100;
+      progressFill.style.width = `${progress}%`;
+      progressBar.setAttribute('aria-valuenow', String(currentQuestion));
+
+      item.options.forEach((option, optionIndex) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'answer';
+        button.textContent = option;
+        button.addEventListener('click', () => checkAnswer(optionIndex));
+        answersContainer.appendChild(button);
+      });
+    }
+
+    function checkAnswer(selectedIndex) {
+      if (hasAnswered) return;
+      hasAnswered = true;
+      const correctIndex = questions[currentQuestion].correctAnswer;
+      const answerButtons = answersContainer.querySelectorAll('.answer');
+
+      answerButtons.forEach((button, index) => {
+        button.disabled = true;
+        if (index === correctIndex) button.classList.add('correct');
+        if (index === selectedIndex && selectedIndex !== correctIndex) button.classList.add('wrong');
+      });
+
+      if (selectedIndex === correctIndex) {
+        score += 1;
+        feedback.textContent = 'Correct answer! Well done.';
+      } else {
+        feedback.textContent = `Not quite. The correct answer is: ${questions[currentQuestion].options[correctIndex]}`;
+      }
+      scoreText.textContent = `Score: ${score}`;
+      nextButton.disabled = false;
+    }
+
+    function showResult() {
+      quizScreen.classList.add('hidden');
+      resultScreen.classList.remove('hidden');
+      progressFill.style.width = '100%';
+      progressBar.setAttribute('aria-valuenow', String(questions.length));
+      document.getElementById('finalScore').textContent = `${score} / ${questions.length}`;
+
+      const percentage = (score / questions.length) * 100;
+      let message = 'Good effort! Review the topics and try again.';
+      if (percentage === 100) message = 'Excellent! You answered every question correctly.';
+      else if (percentage >= 70) message = 'Great work! You have a strong understanding.';
+      else if (percentage >= 40) message = 'Nice attempt! Keep practising to improve your score.';
+      document.getElementById('resultMessage').textContent = message;
+
+      let best = score;
+      try {
+        const previousBest = Number(localStorage.getItem('quickQuizBestScore') || 0);
+        best = Math.max(previousBest, score);
+        localStorage.setItem('quickQuizBestScore', String(best));
+      } catch (error) {
+        // The quiz still works if browser storage is unavailable.
+      }
+      document.getElementById('bestScore').textContent = `Your best score on this browser: ${best} / ${questions.length}`;
+    }
+
+    nextButton.addEventListener('click', () => {
+      if (!hasAnswered) return;
+      if (currentQuestion < questions.length - 1) {
+        currentQuestion += 1;
+        renderQuestion();
+      } else {
+        showResult();
+      }
+    });
+
+    document.getElementById('restartButton').addEventListener('click', () => {
+      currentQuestion = 0;
+      score = 0;
+      resultScreen.classList.add('hidden');
+      quizScreen.classList.remove('hidden');
+      renderQuestion();
+    });
+
+    renderQuestion();
+  </script>
+</body>
+</html>
